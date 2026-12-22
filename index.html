@@ -1,1 +1,108 @@
+<!DOCTYPE html>
+<html lang="en"><head><meta charset="utf-8"><title>SimplePhysics</title>
+<meta name="description" content="SimplePhysics is an interactive physics website with live simulations of an electric motor, a magnetic field and projectile motion.">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<style>
+:root{--bg:#0f1420;--card:#1a2133;--ink:#e8ecf4;--mut:#93a0b8;--acc:#5aa9ff;--n:#ef5350;--s:#42a5f5;--ok:#4cd9a0;--bd:#2c3650;
+box-sizing:border-box;padding-top:env(safe-area-inset-top,0px);padding-bottom:env(safe-area-inset-bottom,0px)}
+@media (prefers-color-scheme:light){:root:not([data-theme="dark"]){--bg:#f3f6fb;--card:#fff;--ink:#16203a;--mut:#58657f;--acc:#0b63d1;--bd:#d6deec;--ok:#0f9d6b}}
+*{box-sizing:border-box}body{margin:0;background:var(--bg);color:var(--ink);font:15px/1.5 system-ui,-apple-system,"Segoe UI",sans-serif}
+.w{max-width:760px;margin:0 auto;padding:14px}
+h1{font-size:24px;margin:6px 0 2px}h1 span{color:var(--acc)}
+.sub{color:var(--mut);margin:0 0 12px}
+.tabs{display:flex;gap:6px;margin-bottom:10px}
+.tabs button{flex:1;padding:10px 6px;border-radius:10px;border:1px solid var(--bd);background:var(--card);color:var(--ink);font:inherit;font-weight:600;cursor:pointer}
+.tabs button.on{background:var(--acc);border-color:var(--acc);color:#fff}
+.card{background:var(--card);border:1px solid var(--bd);border-radius:14px;padding:12px}
+canvas{width:100%;height:330px;display:block;border-radius:10px;background:rgba(127,127,127,.08)}
+.ctl{display:grid;grid-template-columns:1fr 1fr;gap:8px 14px;margin-top:10px}
+.ctl label{display:flex;flex-direction:column;font-size:13px;color:var(--mut)}
+.ctl b{color:var(--ink)}
+input[type=range]{width:100%;accent-color:var(--acc)}
+.row{display:flex;gap:8px;flex-wrap:wrap;margin-top:10px;align-items:center}
+.btn{padding:9px 14px;border-radius:9px;border:1px solid var(--bd);background:transparent;color:var(--ink);font:inherit;cursor:pointer}
+.btn.on{background:var(--ok);border-color:var(--ok);color:#00130c}
+select{padding:8px;border-radius:9px;border:1px solid var(--bd);background:var(--card);color:var(--ink);font:inherit}
+.read{display:flex;gap:14px;flex-wrap:wrap;font:13px ui-monospace,Menlo,monospace;margin-top:10px;color:var(--ok)}
+.note{margin-top:10px;color:var(--mut);font-size:14px}
+.note strong{color:var(--ink)}
+</style></head><body><div class="w">
+<h1>Simple<span>Physics</span></h1>
+<p class="sub">Touch the controls and watch the physics change.</p>
+<div class="tabs"><button data-p="motor" class="on">Electric motor</button><button data-p="field">Magnetic field</button><button data-p="proj">Projectile</button></div>
+<div class="card"><canvas id="c"></canvas>
+<div id="ui"></div></div>
+</div>
+<script>
+const cv=document.getElementById('c'),x=cv.getContext('2d'),ui=document.getElementById('ui');
+let W=0,H=0,page='motor',last=performance.now();
+const css=n=>getComputedStyle(document.documentElement).getPropertyValue(n).trim();
+function size(){const d=devicePixelRatio||1,r=cv.getBoundingClientRect();W=r.width;H=r.height;cv.width=W*d;cv.height=H*d;x.setTransform(d,0,0,d,0,0)}
+addEventListener('resize',size);
+function arrow(x0,y0,x1,y1,c,w){const a=Math.atan2(y1-y0,x1-x0),l=Math.hypot(x1-x0,y1-y0);if(l<3)return;x.strokeStyle=c;x.fillStyle=c;x.lineWidth=w||2;x.beginPath();x.moveTo(x0,y0);x.lineTo(x1,y1);x.stroke();const h=Math.min(9,l*.5);x.beginPath();x.moveTo(x1,y1);x.lineTo(x1-h*Math.cos(a-.45),y1-h*Math.sin(a-.45));x.lineTo(x1-h*Math.cos(a+.45),y1-h*Math.sin(a+.45));x.fill()}
+function slider(id,label,min,max,step,val,unit){return `<label>${label}: <b id="${id}v">${val}</b> ${unit}<input type="range" id="${id}" min="${min}" max="${max}" step="${step}" value="${val}"></label>`}
+const $=id=>document.getElementById(id);
+function bind(ids,fn){ids.forEach(i=>$(i).addEventListener('input',()=>{$(i+'v').textContent=$(i).value;fn&&fn()}))}
 
+/* MOTOR */
+const M={th:.3,w:0,I:5,B:.6,comm:true,run:true};
+function motorUI(){ui.innerHTML=`<div class="ctl">${slider('I','Current',0,10,.5,M.I,'A')}${slider('B','Magnet strength',.1,1,.05,M.B,'T')}</div>
+<div class="row"><button class="btn on" id="comm">Commutator ON</button><button class="btn" id="stop">Pause</button></div>
+<div class="read" id="rd"></div>
+<p class="note"><strong>How it works:</strong> a current in a magnetic field feels a force F = B·I·L. The two sides of the coil carry opposite currents, so one is pushed up and the other down, which makes the coil turn. The <strong>commutator</strong> flips the current every half turn so the push keeps going the same way. Turn it off and the coil just swings to the vertical and stops.</p>`;
+bind(['I','B'],()=>{M.I=+$('I').value;M.B=+$('B').value});
+$('comm').onclick=e=>{M.comm=!M.comm;e.target.classList.toggle('on',M.comm);e.target.textContent='Commutator '+(M.comm?'ON':'OFF')};
+$('stop').onclick=e=>{M.run=!M.run;e.target.textContent=M.run?'Pause':'Resume'}}
+function motor(dt){const c=Math.cos(M.th),s=c>=0?1:-1,cs=M.comm?s:1,F=M.B*M.I;
+if(M.run){const tq=F*2.2*c*cs;M.w+=(tq-1.3*M.w)*dt;M.th+=M.w*dt}
+const cx=W/2,cy=H/2,u=Math.min(W,H),R=u*.4,r=u*.2;
+x.fillStyle=css('--n');x.fillRect(cx-R-34,cy-u*.22,34,u*.44);x.fillStyle=css('--s');x.fillRect(cx+R,cy-u*.22,34,u*.44);
+x.fillStyle='#fff';x.font='bold 18px system-ui';x.textAlign='center';x.fillText('N',cx-R-17,cy+6);x.fillText('S',cx+R+17,cy+6);
+for(let k=-2;k<=2;k++)arrow(cx-R+4,cy+k*u*.08,cx+R-4,cy+k*u*.08,css('--mut'),1);
+x.fillStyle=css('--mut');x.font='12px system-ui';x.fillText('field B',cx,cy-u*.27);
+x.strokeStyle=css('--acc');x.lineWidth=3;x.beginPath();x.arc(cx,cy,r,0,7);x.stroke();
+const p1=[cx+r*Math.cos(M.th),cy-r*Math.sin(M.th)],p2=[cx-r*Math.cos(M.th),cy+r*Math.sin(M.th)];
+x.beginPath();x.moveTo(...p1);x.lineTo(...p2);x.strokeStyle=css('--acc');x.stroke();
+const cur=[M.I>0?cs:0,M.I>0?-cs:0];
+[[p1,cur[0]],[p2,cur[1]]].forEach(([p,sg])=>{x.fillStyle=css('--card');x.strokeStyle=css('--ink');x.lineWidth=2;x.beginPath();x.arc(p[0],p[1],11,0,7);x.fill();x.stroke();
+x.fillStyle=css('--ink');if(sg>0){x.beginPath();x.arc(p[0],p[1],3,0,7);x.fill()}else if(sg<0){x.beginPath();x.moveTo(p[0]-5,p[1]-5);x.lineTo(p[0]+5,p[1]+5);x.moveTo(p[0]+5,p[1]-5);x.lineTo(p[0]-5,p[1]+5);x.stroke()}
+const f=(sg>0?-1:1)*F*(u*.07);if(sg!==0)arrow(p[0],p[1],p[0],p[1]+f,css('--ok'),3)});
+x.fillStyle=css('--mut');x.font='12px system-ui';x.textAlign='left';x.fillText('● current out of page   ✕ into page   green arrow = force',8,H-8);
+const rpm=Math.abs(M.w)*60/(2*Math.PI);$('rd').textContent=`Angle ${((M.th*180/Math.PI)%360+360)%360|0}°   Speed ${rpm.toFixed(0)} rpm   Force ${F.toFixed(1)} N/m`}
+
+/* FIELD */
+const Fd={a:0};
+function fieldUI(){ui.innerHTML=`<div class="ctl">${slider('A','Rotate magnet',0,360,5,Fd.a,'°')}</div>
+<p class="note"><strong>Compass needles</strong> line up with the magnetic field. Outside a bar magnet the field runs from the <strong>north</strong> pole round to the <strong>south</strong> pole, and it is strongest close to the poles (brighter needles).</p>`;
+bind(['A'],()=>{Fd.a=+$('A').value})}
+function field(){const cx=W/2,cy=H/2,a=Fd.a*Math.PI/180,mx=Math.cos(a),my=-Math.sin(a),st=30;
+for(let gx=st/2;gx<W;gx+=st)for(let gy=st/2;gy<H;gy+=st){const rx=gx-cx,ry=gy-cy,d=Math.hypot(rx,ry);if(d<42)continue;
+const nx=rx/d,ny=ry/d,dot=mx*nx+my*ny,bx=3*dot*nx-mx,by=3*dot*ny-my,bm=Math.hypot(bx,by),k=Math.min(1,(60/d)**3*2.5+.18),l=11;
+const ux=bx/bm,uy=by/bm;x.globalAlpha=Math.min(1,.25+k);arrow(gx-ux*l,gy-uy*l,gx+ux*l,gy+uy*l,css('--acc'),1.6);x.globalAlpha=1}
+x.save();x.translate(cx,cy);x.rotate(-a);x.fillStyle=css('--s');x.fillRect(-36,-13,36,26);x.fillStyle=css('--n');x.fillRect(0,-13,36,26);x.fillStyle='#fff';x.font='bold 14px system-ui';x.textAlign='center';x.fillText('N',18,5);x.fillText('S',-18,5);x.restore()}
+
+/* PROJECTILE */
+const P={v:25,a:45,g:9.8,t:0,run:false};
+function projUI(){ui.innerHTML=`<div class="ctl">${slider('V','Launch speed',5,50,1,P.v,'m/s')}${slider('G','Angle',5,85,1,P.a,'°')}</div>
+<div class="row"><select id="gr"><option value="9.8">Earth</option><option value="1.6">Moon</option><option value="24.8">Jupiter</option></select><button class="btn" id="go">Launch</button></div>
+<div class="read" id="rd"></div>
+<p class="note"><strong>Why it curves:</strong> the ball keeps its sideways speed but gravity steadily pulls it down. The best range on flat ground comes from about <strong>45°</strong>. Try the Moon: with weaker gravity the ball flies much farther.</p>`;
+bind(['V','G'],()=>{P.v=+$('V').value;P.a=+$('G').value;P.t=0;P.run=true});
+$('gr').onchange=e=>{P.g=+e.target.value;P.t=0;P.run=true};$('go').onclick=()=>{P.t=0;P.run=true}}
+function proj(dt){const r=P.a*Math.PI/180,vx=P.v*Math.cos(r),vy=P.v*Math.sin(r),T=2*vy/P.g,Rg=vx*T,Hm=vy*vy/(2*P.g);
+if(P.run){P.t+=dt*Math.max(1,T/4);if(P.t>=T){P.t=T;P.run=false}}
+const mg=34,sc=Math.min((W-2*mg)/Rg,(H-2*mg)/(Hm*1.15||1)),X=m=>mg+m*sc,Y=m=>H-mg-m*sc;
+x.strokeStyle=css('--mut');x.lineWidth=1.5;x.beginPath();x.moveTo(mg-10,H-mg);x.lineTo(W-10,H-mg);x.stroke();
+x.setLineDash([5,5]);x.strokeStyle=css('--acc');x.lineWidth=2;x.beginPath();for(let i=0;i<=60;i++){const t=T*i/60,px=X(vx*t),py=Y(vy*t-.5*P.g*t*t);i?x.lineTo(px,py):x.moveTo(px,py)}x.stroke();x.setLineDash([]);
+const t=P.t,bx=vx*t,by=vy*t-.5*P.g*t*t;x.fillStyle=css('--ok');x.beginPath();x.arc(X(bx),Y(Math.max(0,by)),8,0,7);x.fill();
+if(P.run||t>0){const vyc=vy-P.g*t;arrow(X(bx),Y(by),X(bx)+vx*sc*.15,Y(by)-vyc*sc*.15,css('--n'),2)}
+x.fillStyle=css('--mut');x.font='12px system-ui';x.textAlign='center';x.fillText(Rg.toFixed(1)+' m',X(Rg),H-mg+16);x.textAlign='left';x.fillText(Hm.toFixed(1)+' m high',X(Rg/2)+6,Y(Hm)-6);
+$('rd').textContent=`Range ${Rg.toFixed(1)} m   Max height ${Hm.toFixed(1)} m   Time ${T.toFixed(2)} s`}
+
+/* LOOP */
+function show(p){page=p;document.querySelectorAll('.tabs button').forEach(b=>b.classList.toggle('on',b.dataset.p===p));({motor:motorUI,field:fieldUI,proj:projUI})[p]();if(p==='proj')P.t=0,P.run=true}
+document.querySelectorAll('.tabs button').forEach(b=>b.onclick=()=>show(b.dataset.p));
+function loop(n){const dt=Math.min(.05,(n-last)/1000);last=n;x.clearRect(0,0,W,H);
+if(page==='motor')motor(dt);else if(page==='field')field();else proj(dt);requestAnimationFrame(loop)}
+size();show('motor');requestAnimationFrame(loop);
+</script></body></html>
